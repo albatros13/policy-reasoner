@@ -21,6 +21,8 @@ pub mod reasoners {
     pub use eflint_json_reasoner as eflint_json;
     #[cfg(feature = "no-op-reasoner")]
     pub use no_op_reasoner as no_op;
+    #[cfg(feature = "opa-rego-reasoner")]
+    pub use opa_rego_reasoner as opa_rego;
     #[cfg(feature = "posix-reasoner")]
     pub use posix_reasoner as posix;
 }

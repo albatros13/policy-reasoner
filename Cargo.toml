@@ -5,6 +5,7 @@ members = [
     "lib/reasoners/eflint-haskell",
     "lib/reasoners/eflint-json",
     "lib/reasoners/no-op",
+    "lib/reasoners/opa-rego",
     "lib/reasoners/posix",
     "lib/loggers/file",
     "lib/loggers/no-op",
@@ -28,8 +29,8 @@ license = "Apache-2.0"
 name = "policy-reasoner"
 version = "1.0.0"
 edition = "2021"
-rust-version = "1.78.0"
-authors = ["Tim Müller", "Bas Kloosterman", "Daniel Voogsgerd"]
+rust-version = "1.85.0"
+authors = ["Tim Müller", "Bas Kloosterman", "Daniel Voogsgerd", "Natallia Kokash"]
 repository.workspace = true
 license.workspace = true
 description = "A library for using several different reasoning backends to determine if a particular workflow is allowed by policy or not."
@@ -55,11 +56,16 @@ name = "no-op"
 path = "./examples/no_op.rs"
 required-features = ["no-op-reasoner", "file-logger"]
 
+[[example]]
+name = "opa-rego"
+path = "./examples/opa_rego.rs"
+required-features = ["opa-rego-reasoner", "file-logger"]
 
 [dependencies]
 eflint-haskell-reasoner = { path = "./lib/reasoners/eflint-haskell", optional = true }
 eflint-json-reasoner = { path = "./lib/reasoners/eflint-json", optional = true }
 no-op-reasoner = { path = "./lib/reasoners/no-op", optional = true }
+opa-rego-reasoner = { path = "./lib/reasoners/opa-rego", optional = true }
 posix-reasoner = { path = "./lib/reasoners/posix", optional = true }
 file-logger    = { path = "./lib/loggers/file", optional = true }
 no-op-logger   = { path = "./lib/loggers/no-op", optional = true }
@@ -89,11 +95,12 @@ default = []
 
 all = ["reasoners", "loggers", "resolvers", "auxillary"]
 
-reasoners = ["eflint-haskell-reasoner", "eflint-json-reasoner", "no-op-reasoner", "posix-reasoner"]
+reasoners = ["eflint-haskell-reasoner", "eflint-json-reasoner", "no-op-reasoner", "opa-rego-reasoner", "posix-reasoner"]
 # reasoners = ["eflint-json-reasoner", "no-op-reasoner"]
 eflint-haskell-reasoner = ["dep:eflint-haskell-reasoner"]
 eflint-json-reasoner = ["dep:eflint-json-reasoner"]
 no-op-reasoner = ["dep:no-op-reasoner"]
+opa-rego-reasoner = ["dep:opa-rego-reasoner"]
 posix-reasoner = ["dep:posix-reasoner"]
 
 loggers = ["file-logger", "no-op-logger"]
