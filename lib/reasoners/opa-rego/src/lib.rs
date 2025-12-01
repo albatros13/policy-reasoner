@@ -10,14 +10,13 @@
 //
 //  Description:
 //
-//! [Workflow]: ::workflow::Workflow
 #![doc = include_str!("../README.md")]
 
-// Declare the modules
-// pub mod config;
 pub mod opa_client;
-mod reasonerconn;
-// mod workflow;
 
-// Use some of it
-pub use reasonerconn::*;
+pub mod reasonerconn;
+
+// Re-export the main types for easy access
+pub use reasonerconn::{
+    OpaClientApi, OpaError, OpaRegoReasonerConnector, Subject, Object
+};

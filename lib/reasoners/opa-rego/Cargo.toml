@@ -22,8 +22,10 @@ tracing = "0.1.37"
 error-trace.workspace = true
 
 spec = { path = "../../spec", package = "specifications" }
+workflow = { path = "../../workflow", features = ["serde"] }
+log = "0.4.27"
 
 
 [features]
 default = []
-
+opa-rego-reasoner = []

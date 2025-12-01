@@ -23,4 +23,4 @@ done
 chmod 640 ./tests/posix/files/jedis.csv || exit "$?"
 
 # Run the script
-cargo run --example posix --features file-logger,posix-reasoner,serde,workflow -- "$debug" ./tests/workflow/jedis.json --config ./tests/posix/jedis.json || exit "$?"
+cargo run --example posix --features file-logger,posix-reasoner,serde,workflow -- "$debug" ./tests/workflow/jedis.json --config ./tests/posix/jedis.json "$?"

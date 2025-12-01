@@ -122,7 +122,6 @@ impl<L: AuditLogger> AuditLogger for SessionedAuditLogger<L> {
 
 
 
-
 /***** LIBRARY *****/
 /// Defines a generic interface to write to an audit trail.
 ///

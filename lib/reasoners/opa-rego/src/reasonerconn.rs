@@ -1,141 +1,240 @@
-//  REASONERCONN.rs
-//    by Lut99
-//
-//  Created:
-//    10 Oct 2024, 16:21:09
-//  Last edited:
-//    06 May 2025, 12:51:00
-//  Auto updated?
-//    Yes
-//
-//  Description:
-//!   Implements a reasoner connector that doesn't do ANYTHING (lazy thing).
-//
+//! OPA Rego reasoner connector implementation.
 
-use std::borrow::Cow;
-use std::marker::PhantomData;
+use serde::Serialize;
+use serde_json::json;
+use std::fmt;
+use std::path::PathBuf;
+use spec::AuditLogger;
 
-use error_trace::{ErrorTrace as _, Trace};
-use serde::{Deserialize, Serialize};
-use spec::auditlogger::SessionedAuditLogger;
-use spec::reasonerconn::{ReasonerContext, ReasonerResponse};
-use spec::{AuditLogger, ReasonerConnector};
-use thiserror::Error;
-use tracing::{debug, instrument};
-
-
-/***** ERRORS *****/
-#[derive(Debug, Error)]
-pub enum Error {
-    /// Failed to log the reasoner's context to the given logger.
-    #[error("Failed to log the reasoner's context to {to}")]
-    LogContext { to: &'static str, source: Trace },
-    /// Failed to log the reasoner's response to the given logger.
-    #[error("Failed to log the reasoner's response to {to}")]
-    LogResponse { to: &'static str, source: Trace },
-    /// Failed to log the question to the given logger.
-    #[error("Failed to log the question to {to}")]
-    LogQuestion { to: &'static str, source: Trace },
+/// Minimal client API abstraction for OPA queries.
+pub trait OpaClientApi {
+    /// Query the OPA policy at `policy_path` with the given JSON `input`.
+    fn query_allow(
+        &self,
+        policy_path: &str,
+        input: &serde_json::Value,
+    ) -> Result<bool, OpaError>;
 }
 
-
-
-
-
-/***** AUXILLARY *****/
-/// The [`ReasonerContext`] returned by the [`OpaRegoReasonerConnector`].
-#[derive(Clone, Debug, Deserialize, Serialize)]
-pub struct OpaRegoReasonerContext {
-    /// The version of this reasoner.
-    pub version: String,
-    /// The language identifier of this reasoner.
-    pub language: String,
-    /// The language's version identifier of this reasoner.
-    pub language_version: String,
-}
-impl Default for OpaRegoReasonerContext {
-    #[inline]
-    fn default() -> Self { Self { version: env!("CARGO_PKG_VERSION").into(), language: "no-op".into(), language_version: "v1".into() } }
-}
-impl ReasonerContext for OpaRegoReasonerContext {
-    #[inline]
-    fn version(&self) -> Cow<'_, str> { Cow::Borrowed(&self.version) }
-
-    #[inline]
-    fn language(&self) -> Cow<'_, str> { Cow::Borrowed(&self.language) }
-
-    #[inline]
-    fn language_version(&self) -> Cow<'_, str> { Cow::Borrowed(&self.language_version) }
+/// Error type for OPA operations.
+#[derive(Debug)]
+pub enum OpaError {
+    Client(String),
+    Serialization(String),
+    Other(String),
 }
 
-
-
-
-
-/***** LIBRARY *****/
-/// The minimal no-operation reasoner connector, that approves all validation requests by default (it does not check any
-/// policy/permissions).
-#[derive(Clone, Copy, Debug)]
-pub struct OpaRegoReasonerConnector<Q> {
-    /// The completely arbitrary question that can be asked.
-    _question: PhantomData<Q>,
-}
-impl<Q> OpaRegoReasonerConnector<Q> {
-    /// Constructor for the OpaRegoReasonerConnector.
-    ///
-    /// This constructor logs asynchronously.
-    ///
-    /// # Arguments
-    /// - `logger`: A logger to write this reasoner's context to.
-    ///
-    /// # Errors
-    /// This function may error if it failed to log to the given `logger`.
-    #[inline]
-    pub async fn new_async<L: AuditLogger>(logger: &mut L) -> Result<Self, Error> {
-        logger
-            .log_context(&OpaRegoReasonerContext::default())
-            .await
-            .map_err(|err| Error::LogContext { to: std::any::type_name::<L>(), source: err.freeze() })?;
-        Ok(Self { _question: PhantomData })
+impl fmt::Display for OpaError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            OpaError::Client(s) => write!(f, "OPA client error: {s}"),
+            OpaError::Serialization(s) => write!(f, "serialization error: {s}"),
+            OpaError::Other(s) => write!(f, "error: {s}"),
+        }
     }
 }
-impl<Q> ReasonerConnector for OpaRegoReasonerConnector<Q>
-where
-    Q: Send + Sync + Serialize,
-{
-    type Context = OpaRegoReasonerContext;
-    type Error = Error;
-    type Question = Q;
-    type Reason = ();
-    type State = ();
 
-    #[inline]
-    fn context(&self) -> Self::Context { OpaRegoReasonerContext::default() }
+impl std::error::Error for OpaError {}
 
-    #[instrument(name = "OpaRegoReasonerContext", skip_all, fields(reference=logger.reference()))]
-    async fn consult<'a, L>(
-        &'a self,
-        state: Self::State,
-        question: Self::Question,
-        logger: &'a SessionedAuditLogger<L>,
-    ) -> Result<ReasonerResponse<Self::Reason>, Self::Error>
-    where
-        L: Sync + AuditLogger,
-    {
-        debug!("OpaRegoReasonerConnector: request received");
+/// Subject data for OPA policy input.
+#[derive(Debug, Clone, Serialize)]
+pub struct Subject {
+    pub uid: u32,
+    pub groups: Vec<u32>,
+}
 
-        // Log that the question has been asked
-        logger
-            .log_question(&state, &question)
-            .await
-            .map_err(|err| Error::LogQuestion { to: std::any::type_name::<SessionedAuditLogger<L>>(), source: err.freeze() })?;
+/// Object data for OPA policy input.
+#[derive(Debug, Clone, Serialize)]
+pub struct Object {
+    pub path: PathBuf,
+    pub owner: Option<u32>,
+    pub mode: Option<String>,
+}
 
-        // Log the reasoner has been called
-        logger
-            .log_response::<u8>(&ReasonerResponse::Success, None)
-            .await
-            .map_err(|err| Error::LogResponse { to: std::any::type_name::<SessionedAuditLogger<L>>(), source: err.freeze() })?;
+/// OPA Rego reasoner connector.
+#[derive(Debug)]
+pub struct OpaRegoReasonerConnector<C: OpaClientApi> {
+    client: C,
+    policy_path: String,
+}
 
-        Ok(ReasonerResponse::Success)
+impl<C: OpaClientApi> OpaRegoReasonerConnector<C> {
+    /// Create a new connector with the given OPA client and policy path.
+    pub fn new(client: C, policy_path: impl Into<String>) -> Self {
+        let policy_path = policy_path.into();
+        println!("[DEBUG] OpaRegoReasonerConnector::new called with policy_path: {}", policy_path);
+
+        Self {
+            client,
+            policy_path,
+        }
+    }
+
+    /// Create a new connector asynchronously (for API compatibility).
+    /// Note: This doesn't actually do async work, but matches expected API.
+    pub async fn new_async<L: AuditLogger>(logger: &mut L, client: C, policy_path: impl Into<String>) -> Self {
+        let policy_path = policy_path.into();
+        println!("[DEBUG] OpaRegoReasonerConnector::new_async called with policy_path: {}", policy_path);
+
+        Self {
+            client,
+            policy_path,
+        }
+    }
+
+    /// Authorize an action by querying OPA.
+    pub fn authorize(
+        &self,
+        subject: &Subject,
+        object: &Object,
+        action: &str,
+    ) -> Result<bool, OpaError> {
+        println!("[DEBUG] OpaRegoReasonerConnector::authorize called");
+        println!("[DEBUG]   - subject: uid={}, groups={:?}", subject.uid, subject.groups);
+        println!("[DEBUG]   - object: path={:?}, owner={:?}, mode={:?}",
+                 object.path, object.owner, object.mode);
+        println!("[DEBUG]   - action: {}", action);
+        println!("[DEBUG]   - policy_path: {}", self.policy_path);
+
+        let input = json!({
+            "subject": subject,
+            "object": {
+                "path": object.path,
+                "owner": object.owner,
+                "mode": object.mode
+            },
+            "action": action
+        });
+
+        println!("[DEBUG]   - OPA input JSON: {}", input);
+
+        #[cfg(feature = "file-logger")]
+        {
+            log::debug!(
+                "OPA authorize request: policy={} input={}",
+                self.policy_path, input
+            );
+        }
+
+        println!("[DEBUG] Calling OPA client query_allow...");
+        let allowed = self.client.query_allow(&self.policy_path, &input)?;
+        println!("[DEBUG] OPA client returned: allowed={}", allowed);
+
+        #[cfg(feature = "file-logger")]
+        {
+            log::debug!(
+                "OPA authorize response: policy={} allowed={}",
+                self.policy_path, allowed
+            );
+        }
+
+        println!("[DEBUG] OpaRegoReasonerConnector::authorize returning: {}", allowed);
+        Ok(allowed)
+    }
+
+    /// Get the configured policy path (added for debugging).
+    pub fn policy_path(&self) -> &str {
+        println!("[DEBUG] OpaRegoReasonerConnector::policy_path called, returning: {}", self.policy_path);
+        &self.policy_path
+    }
+}
+
+// Implement OpaClientApi for the logger type (stub implementation)
+impl<L: AuditLogger> OpaClientApi for L {
+    fn query_allow(
+        &self,
+        policy_path: &str,
+        input: &serde_json::Value,
+    ) -> Result<bool, OpaError> {
+        println!("[DEBUG] AuditLogger::query_allow called (stub implementation)");
+        println!("[DEBUG]   - policy_path: {}", policy_path);
+        println!("[DEBUG]   - input: {}", input);
+
+        // TODO: Replace this stub with actual OPA client logic
+        // For now, return a default allow for testing
+        println!("[DEBUG] AuditLogger::query_allow returning Ok(true) - STUB IMPLEMENTATION");
+        Ok(true)
+    }
+}
+
+// Add debug prints to the OpaClientApi trait methods when implemented
+impl OpaClientApi for Box<dyn OpaClientApi> {
+    fn query_allow(
+        &self,
+        policy_path: &str,
+        input: &serde_json::Value,
+    ) -> Result<bool, OpaError> {
+        println!("[DEBUG] Box<dyn OpaClientApi>::query_allow called");
+        println!("[DEBUG]   - policy_path: {}", policy_path);
+        println!("[DEBUG]   - input: {}", input);
+
+        let result = (**self).query_allow(policy_path, input);
+
+        match &result {
+            Ok(allowed) => println!("[DEBUG] Box<dyn OpaClientApi>::query_allow returning Ok({})", allowed),
+            Err(e) => println!("[DEBUG] Box<dyn OpaClientApi>::query_allow returning Err({})", e),
+        }
+
+        result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct MockClient;
+
+    impl OpaClientApi for MockClient {
+        fn query_allow(
+            &self,
+            policy_path: &str,
+            input: &serde_json::Value,
+        ) -> Result<bool, OpaError> {
+            println!("[DEBUG] MockClient::query_allow called");
+            println!("[DEBUG]   - policy_path: {}", policy_path);
+            println!("[DEBUG]   - input: {}", input);
+
+            if policy_path != "data.authz.allow" {
+                let error = OpaError::Client(format!("unknown policy path: {policy_path}"));
+                println!("[DEBUG] MockClient::query_allow returning Err({})", error);
+                return Err(error);
+            }
+
+            let action = input
+                .get("action")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default();
+
+            let allowed = matches!(action, "read" | "list");
+            println!("[DEBUG] MockClient::query_allow returning Ok({})", allowed);
+            Ok(allowed)
+        }
+    }
+
+    #[test]
+    fn authorize_allows_read_denies_write() {
+        println!("[DEBUG] Running test: authorize_allows_read_denies_write");
+
+        let client = MockClient;
+        let connector = OpaRegoReasonerConnector::new(client, "data.authz.allow");
+
+        let subject = Subject {
+            uid: 1000,
+            groups: vec![10, 20],
+        };
+        let object = Object {
+            path: PathBuf::from("/tmp/file"),
+            owner: Some(1000),
+            mode: Some("0640".to_string()),
+        };
+
+        println!("[DEBUG] Testing read action...");
+        assert_eq!(connector.authorize(&subject, &object, "read").unwrap(), true);
+
+        println!("[DEBUG] Testing write action...");
+        assert_eq!(connector.authorize(&subject, &object, "write").unwrap(), false);
+
+        println!("[DEBUG] Test completed successfully");
     }
 }

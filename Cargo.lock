@@ -1311,6 +1311,7 @@ name = "opa-rego-reasoner"
 version = "0.2.0"
 dependencies = [
  "error-trace",
+ "log",
  "reqwest 0.11.27",
  "serde",
  "serde_json",
@@ -1319,6 +1320,7 @@ dependencies = [
  "tokio",
  "tracing",
  "warp",
+ "workflow",
 ]
 
 [[package]]
