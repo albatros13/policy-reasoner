@@ -150,7 +150,6 @@ impl<L: AuditLogger> OpaClientApi for L {
         println!("[DEBUG]   - policy_path: {}", policy_path);
         println!("[DEBUG]   - input: {}", input);
 
-        // TODO: Replace this stub with actual OPA client logic
         // For now, return a default allow for testing
         println!("[DEBUG] AuditLogger::query_allow returning Ok(true) - STUB IMPLEMENTATION");
         Ok(true)

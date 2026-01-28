@@ -23,3 +23,4 @@ across geographically dispersed IT resources. This integration would particularl
 Brane's policy experts role by offering a declarative policy language 
 that can dynamically evaluate authorization decisions based on user identity, 
 resource attributes, and organizational constraints.
+

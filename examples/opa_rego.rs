@@ -114,6 +114,7 @@ async fn main() -> ExitCode {
         .init();
     info!("{} - v{}", env!("CARGO_BIN_NAME"), env!("CARGO_PKG_VERSION"));
 
+    // Call the reasoner
     match run(args).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
